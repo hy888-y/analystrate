@@ -154,8 +154,12 @@ def stock(code):
 @api.get("/stocks/<code>/prices")
 def stock_prices(code):
     s = Stock.query.filter_by(code=code.zfill(4)).first() or abort(404)
-    rows = db.session.query(Price.date, Price.close).filter_by(stock_id=s.id).order_by(Price.date).all()
-    return jsonify([{"time": d.isoformat(), "value": round(c, 4)} for d, c in rows])
+    rows = (db.session.query(Price.date, Price.close, Price.open_px, Price.high_px, Price.low_px)
+            .filter_by(stock_id=s.id).order_by(Price.date).all())
+    r4 = lambda v: None if v is None else round(v, 4)
+    # value = close (used by every calculation); open/high/low only draw the candlesticks
+    return jsonify([{"time": d.isoformat(), "value": round(c, 4), "open": r4(o), "high": r4(h), "low": r4(lo)}
+                    for d, c, o, h, lo in rows])
 
 
 @api.get("/search")

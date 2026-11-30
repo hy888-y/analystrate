@@ -125,14 +125,14 @@ def test_end_to_end(app):
     assert set(r["risk"]["components"]) == {"track", "volatility", "implied_move", "confidence", "alignment"}
 
     # Objective 3: every call carries its own trust score, explained factor by factor
-    assert r["confidence_score"] is not None and len(r["confidence"]) == 5
+    assert r["confidence_score"] is not None and len(r["confidence"]) == len(WEIGHTS)
     assert sum(f["points"] for f in r["confidence"]) == pytest.approx(r["confidence_score"], abs=0.05)
     assert all(f["evidence"] for f in r["confidence"])
 
     m = c.get("/api/meta").get_json()
     v = m["validation"]
-    assert len(m["weights"]) == 5 and "logit_auc" in v
-    assert {x["key"] for x in v["model_comparison"]} == {"weighted", "logit", "rf", "gb"}
+    assert len(m["weights"]) == len(WEIGHTS) and "logit_auc" in v
+    assert {x["key"] for x in v["model_comparison"]} == {"weighted", "weighted_v1", "logit", "rf", "gb"}
     assert [x["factor"] for x in v["weights_vs_coef"]] == list(WEIGHTS)
     assert v["lime_test"]["transparent_fidelity_r2"] == 1.0 and v["min_calls"]["rows"]
     assert {b["flag"] for b in v["bias_test"]} == {"Optimism bias", "Sell avoidance", "Inflated targets"}

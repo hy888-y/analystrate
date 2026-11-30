@@ -32,6 +32,101 @@ function Bars({ rows, max = 100, base }: { rows: { label: React.ReactNode; value
   );
 }
 
+/* ---------- Plain-language summary of the three modules ---------- */
+const M1_PLAIN: Record<string, [string, string]> = {
+  success: ['Track record', 'How often their calls came true'],
+  tp_accuracy: ['Target accuracy', 'How close their target prices landed'],
+  experience: ['Experience', 'How many calls they have made'],
+  sector: ['Sector skill', 'Hit rate in their main sector'],
+  consensus: ['Agreement', 'Do other analysts say the same?'],
+  call_type: ['Call-type record', 'How often this kind of call (BUY / HOLD / SELL) in this sector came true'],
+};
+const M3_PLAIN: Record<string, [string, string]> = {
+  track: ['Weak record on this stock', 'Analyst has missed on this stock before'],
+  volatility: ['Jumpy stock', 'Price swings a lot (last 1 year)'],
+  implied_move: ['Big promise', 'Target is far from today’s price'],
+  confidence: ['Low-trust call', 'The call has a low confidence score'],
+  alignment: ['Goes against others', 'Few analysts hold the same view'],
+};
+const BLUES = ['#1E40AF', '#2563EB', '#3B82F6', '#60A5FA', '#93C5FD', '#BFDBFE'];
+const AMBERS = ['#D97706', '#F59E0B', '#FCD34D'];
+const REDS = ['#B91C1C', '#DC2626', '#F87171', '#FCA5A5', '#FECACA'];
+
+interface PmRow { key: string; name: string; plain: string; w: string; flex: number; color: string }
+interface PmCard { n: string; name: string; q: string; color: string; tint: string; inLabel: string; rows: PmRow[]; out: { t: string; bg: string; fg: string }[]; how: string }
+
+function PlainModules({ m }: { m: Meta }) {
+  const byWeight = <T extends [string, number]>(xs: T[]) => [...xs].sort((a, b) => b[1] - a[1]);
+  const m1 = byWeight(m.weights.map((w) => [w.key, w.weight] as [string, number]));
+  const m3 = byWeight(Object.entries(m.risk_weights) as [string, number][]);
+  const lv = m.risk_levels;
+  const mb = m.market_bias;
+  const cards: PmCard[] = [
+    {
+      n: '1', name: 'Confidence Score', q: '“Can I trust this analyst?”', color: '#2563EB', tint: 'var(--blue-soft)',
+      inLabel: `${m1.length} things we check · share of the score`,
+      rows: m1.map(([k, w], i) => ({ key: k, name: M1_PLAIN[k]?.[0] ?? FACTOR_NAMES[k] ?? k, plain: M1_PLAIN[k]?.[1] ?? '', w: `${Math.round(w * 100)}%`, flex: w, color: BLUES[i % BLUES.length] })),
+      out: [{ t: 'A · top 20%', bg: '#16A34A', fg: '#fff' }, { t: 'B', bg: '#2563EB', fg: '#fff' }, { t: 'C', bg: '#FDE68A', fg: '#78350F' }, { t: 'D · bottom 20%', bg: '#FEE2E2', fg: '#991B1B' }],
+      how: 'A score from 0–100 and a grade. Analysts with only a few calls are pulled toward the market average.',
+    },
+    {
+      n: '2', name: 'Bias Detection', q: '“Is this analyst too optimistic?”', color: '#D97706', tint: 'rgba(217,119,6,.08)',
+      inLabel: '3 habits we compare with the market',
+      rows: [
+        { key: 'opt', name: 'Too many BUYs', plain: 'BUY share 10+ pts above the market’s', w: '+10', flex: 1, color: AMBERS[0] },
+        { key: 'sell', name: 'Avoids SELL', plain: 'SELL share under half the market’s', w: '½×', flex: 1, color: AMBERS[1] },
+        { key: 'tp', name: 'Targets too high', plain: 'BUY targets overshoot 8+ pts more than the market’s', w: '+8', flex: 1, color: AMBERS[2] },
+      ],
+      out: [{ t: 'No flag', bg: '#DCFCE7', fg: '#166534' }, { t: '⚑ Optimism', bg: '#FEF3C7', fg: '#92400E' }, { t: '⚑ Sell-shy', bg: '#FEF3C7', fg: '#92400E' }, { t: '⚑ High targets', bg: '#FEF3C7', fg: '#92400E' }],
+      how: mb ? `Market now: ${pct(mb.buy_share)} BUY, ${pct(mb.sell_share)} SELL, BUY targets overshoot by ${pct(mb.tp_overshoot)} on average.` : 'Each analyst is compared with the whole market.',
+    },
+    {
+      n: '3', name: 'Risk Meter', q: '“How risky is this call?”', color: '#DC2626', tint: 'rgba(220,38,38,.06)',
+      inLabel: `${m3.length} risk signals · share of the meter`,
+      rows: m3.map(([k, w], i) => ({ key: k, name: M3_PLAIN[k]?.[0] ?? k, plain: M3_PLAIN[k]?.[1] ?? '', w: `${Math.round(w * 100)}%`, flex: w, color: REDS[i % REDS.length] })),
+      out: [{ t: 'Low', bg: '#DCFCE7', fg: '#166534' }, { t: 'Moderate', bg: '#FEF9C3', fg: '#854D0E' }, { t: 'Elevated', bg: '#FFEDD5', fg: '#9A3412' }, { t: 'High', bg: '#DC2626', fg: '#fff' }],
+      how: `${lv.map((l, i) => (i === lv.length - 1 ? `${l.label} ${lv[i - 1].below}+` : `${l.label} under ${l.below}`)).join(' · ')}. Missing signals are skipped and the rest re-weighted.`,
+    },
+  ];
+  return (
+    <>
+      <div className="pm-head"><h2>The 3 main modules, in plain words</h2><span>each one answers a single question for you</span></div>
+      <div className="pm-grid">
+        {cards.map((c) => (
+          <article className="panel pm-card" key={c.n}>
+            <div className="pm-top" style={{ background: c.tint }}>
+              <div className="pm-id">
+                <span className="pm-num" style={{ background: c.color }}>{c.n}</span>
+                <div><div className="pm-k" style={{ color: c.color }}>Module {c.n}</div><div className="pm-name">{c.name}</div></div>
+              </div>
+              <div className="pm-q">{c.q}</div>
+            </div>
+            <div className="pm-body">
+              <span className="pm-label">{c.inLabel}</span>
+              <div className="pm-stack">{c.rows.map((r) => <div key={r.key} style={{ flex: r.flex, background: r.color }} />)}</div>
+              <div>
+                {c.rows.map((r) => (
+                  <div className="pm-row" key={r.key}>
+                    <span className="pm-dot" style={{ background: r.color }} />
+                    <span className="t"><b>{r.name}</b><small>{r.plain}</small></span>
+                    <span className="w num">{r.w}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="pm-foot">
+              <span className="pm-label">What you see on the site</span>
+              <div className="pm-out">{c.out.map((o) => <span key={o.t} style={{ background: o.bg, color: o.fg }}>{o.t}</span>)}</div>
+              <p>{c.how}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+      <div className="pm-head"><h2>The details</h2><span>exact weights and rules used by the pipeline</span></div>
+    </>
+  );
+}
+
 interface FeedbackSummary { responses: number; by_page: { page: string; responses: number; clarity: number | null; useful: number | null }[]; recent_comments: string[] }
 
 export function MethodPage() {
@@ -53,6 +148,8 @@ export function MethodPage() {
           <p>CRISP-DM Modelling and Evaluation. Every number on this page is produced by the backend pipeline from the cleaned dataset and Yahoo Finance prices.</p>
         </div>
       </div>
+
+      <PlainModules m={m} />
 
       <div className="cols2">
         <section className="panel">

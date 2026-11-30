@@ -33,6 +33,13 @@ def compute_scores(df: pd.DataFrame, sector_of: dict[int, str | None]) -> tuple[
     df = df.assign(sector=df["stock_id"].map(sector_of).fillna("Unclassified"))
     ev = ev.assign(sector=ev["stock_id"].map(sector_of).fillna("Unclassified"))
 
+    # call-type track record: hit rate of each (rating, sector) pair, shrunk toward the rating's rate,
+    # which is itself shrunk toward the market rate
+    rt_rate = {rt: shrunk_rate(int(g["hit"].sum()), len(g), market_hit) for rt, g in ev.groupby("rating")}
+    rs_rate = {k: shrunk_rate(int(g["hit"].sum()), len(g), rt_rate.get(k[0], market_hit))
+               for k, g in ev.groupby(["rating", "sector"])}
+    df = df.assign(_ct=[rs_rate.get((r, s), rt_rate.get(r, market_hit)) for r, s in zip(df["rating"], df["sector"])])
+
     rows = []
     for aid, g in df.groupby("analyst_id"):
         e = ev[ev["analyst_id"] == aid]
@@ -59,6 +66,7 @@ def compute_scores(df: pd.DataFrame, sector_of: dict[int, str | None]) -> tuple[
             "experience": 100 * min(1.0, np.log1p(n) / np.log1p(ref_n)) if ref_n > 0 else 0.0,
             "sector": 100 * shrunk_rate(int(es["hit"].sum()), len(es), market_hit),
             "consensus": 100 * shrunk_rate(int(ag.sum()), len(ag), market_agree),
+            "call_type": 100 * float(g["_ct"].mean()) if len(g) else 100 * market_hit,
         }
         f = {k: round(float(v), 2) for k, v in f.items()}
         rows.append({
@@ -125,6 +133,21 @@ def call_level_scores(df: pd.DataFrame, sector_of: dict[int, str | None], ref_n:
         e = m_err_sum[k] / m_err_n[k] if m_err_n[k] else 0.5
         return hit, e
 
+    # call-type track record known at each date: resolved calls with the same rating, and with the same
+    # rating in the same sector (cumulative counts ordered by the date their 12 months ended)
+    def _cum(g):
+        g = g.sort_values("end")
+        return g["end"].to_numpy(), np.concatenate([[0], g["hit"].astype(int).cumsum().to_numpy()])
+    by_rt = {rt: _cum(g) for rt, g in ev.groupby("rating")}
+    by_rs = {k: _cum(g) for k, g in ev.groupby(["rating", "sector"])}
+
+    def known(tab, key, d):
+        if key not in tab:
+            return 0, 0
+        ends, cum = tab[key]
+        k = int(np.searchsorted(ends, d, "left"))
+        return int(cum[k]), k
+
     scores, factors = [], []
     idx = []
     for aid, g in out.groupby("analyst_id"):
@@ -150,6 +173,9 @@ def call_level_scores(df: pd.DataFrame, sector_of: dict[int, str | None], ref_n:
                 "sector": 100 * shrunk_rate(sh, sn, m_hit),
                 "consensus": 100 * float(r["peer_share"]) if pn else 50.0,
             }
+            th, tn = known(by_rt, r["rating"], d)
+            ch, cn = known(by_rs, (r["rating"], r["sector"]), d)
+            f["call_type"] = 100 * shrunk_rate(ch, cn, shrunk_rate(th, tn, m_hit))
             f = {k2: round(float(v), 2) for k2, v in f.items()}
             idx.append(i)
             scores.append(round(sum(WEIGHTS[k2] * f[k2] for k2 in WEIGHTS), 2))
@@ -158,7 +184,8 @@ def call_level_scores(df: pd.DataFrame, sector_of: dict[int, str | None], ref_n:
                 "evidence": {"resolved_calls": k, "resolved_hits": h, "sector": r["sector"],
                              "sector_calls": sn, "sector_hits": sh, "tp_errors": int(len(ek)),
                              "peers": pn, "peer_view": None if not pn else r["peer_view"],
-                             "market_hit_rate": round(100 * m_hit, 1)},
+                             "market_hit_rate": round(100 * m_hit, 1),
+                             "rating": r["rating"], "type_calls": cn, "type_hits": ch},
             })
     res = pd.DataFrame({"confidence_score": scores, "confidence_factors": factors}, index=idx)
     return out.drop(columns="sector").join(res)
@@ -176,6 +203,8 @@ def explain_call(cf: dict | None) -> list[dict]:
         "sector": f"{ev['sector_hits']} of {ev['sector_calls']} earlier calls in {ev['sector']} played out",
         "consensus": (f"{ev['peers']} other analysts had a view; most said {ev['peer_view']}"
                       if ev["peers"] else "no other analyst had a view in the previous 90 days"),
+        "call_type": (f"{ev.get('type_hits', 0)} of {ev.get('type_calls', 0)} earlier {ev.get('rating', '')} calls "
+                      f"in {ev['sector']} had played out by this date"),
     }
     return [{"key": k, "label": FACTOR_LABELS[k][0], "value": v[k], "weight": w,
              "points": round(v[k] * w, 2), "evidence": why[k]} for k, w in WEIGHTS.items()]

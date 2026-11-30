@@ -12,8 +12,8 @@ export const QUICK = [
 ];
 
 export const LINKS = [
-  { to: '/', label: 'Insights', icon: (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M2 12h2V7H2v5zm4 0h2V4H6v8zm4 0h2V9h-2v3z" fill="currentColor"/></svg>
+  { to: '/', label: 'Dashboard', icon: (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="5" height="6" rx="1.2" stroke="currentColor" strokeWidth="1.4"/><rect x="9" y="2" width="5" height="4" rx="1.2" stroke="currentColor" strokeWidth="1.4"/><rect x="2" y="10" width="5" height="4" rx="1.2" stroke="currentColor" strokeWidth="1.4"/><rect x="9" y="8" width="5" height="6" rx="1.2" stroke="currentColor" strokeWidth="1.4"/></svg>
   )},
   { to: '/analysts', label: 'Analysts', icon: (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><circle cx="6" cy="5" r="2.5" stroke="currentColor" strokeWidth="1.4"/><path d="M1.5 13c0-2.485 2.015-4.5 4.5-4.5s4.5 2.015 4.5 4.5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/><circle cx="12" cy="5" r="2" stroke="currentColor" strokeWidth="1.4"/><path d="M14.5 13c0-1.657-1.12-3.08-2.667-3.42" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
@@ -165,7 +165,7 @@ function Feedback() {
 }
 
 export function Shell() {
-  const [sideOpen, setSideOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const { setColorScheme } = useMantineColorScheme();
   const scheme = useComputedColorScheme('light');
   const isDark = scheme === 'dark';
@@ -173,70 +173,51 @@ export function Shell() {
 
   return (
     <>
-      {sideOpen && <div className="sb-overlay" onClick={() => setSideOpen(false)} />}
-
-      <aside className={`sidebar ${sideOpen ? 'open' : ''}`}>
-        <div className="sb-top">
-          <Link to="/" className="logo" onClick={() => setSideOpen(false)}>
+      <header className="topnav">
+        <div className="tn-row">
+          <Link to="/" className="logo" onClick={() => setMenuOpen(false)}>
             <i>AR</i>
             <span>Analyst<b>Rate</b></span>
           </Link>
-        </div>
 
-        <nav className="sidenav">
-          {LINKS.map((l) => (
-            <NavLink
-              key={l.to}
-              to={l.to}
-              end={l.to === '/'}
-              className={({ isActive }) => `snav-item${isActive ? ' on' : ''}`}
-              onClick={() => setSideOpen(false)}
-            >
-              {l.icon}
-              <span>{l.label}</span>
-            </NavLink>
-          ))}
-        </nav>
+          <nav className={`tn-links ${menuOpen ? 'open' : ''}`} aria-label="Main">
+            {LINKS.map((l) => (
+              <NavLink
+                key={l.to}
+                to={l.to}
+                end={l.to === '/'}
+                className={({ isActive }) => `tn-item${isActive ? ' on' : ''}`}
+                onClick={() => setMenuOpen(false)}
+              >
+                {l.icon}
+                <span>{l.label}</span>
+              </NavLink>
+            ))}
+          </nav>
 
-        <div className="sb-divider" />
-
-        <div className="sb-quick">
-          <div className="sb-section-label">Quick views</div>
-          {QUICK.map((c) => (
+          <div className="tn-right">
+            <Search />
             <button
-              key={c.q}
-              className="sb-filter"
-              onClick={() => { nav(`/calls?${c.q}`); setSideOpen(false); }}
+              className="tn-icon"
+              onClick={() => setColorScheme(isDark ? 'light' : 'dark')}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={isDark ? 'Light mode' : 'Dark mode'}
             >
-              {c.label}
+              {isDark
+                ? <svg width="16" height="16" viewBox="0 0 15 15" fill="none"><circle cx="7.5" cy="7.5" r="3" stroke="currentColor" strokeWidth="1.4"/><path d="M7.5 1v1M7.5 13v1M1 7.5h1M13 7.5h1M3 3l.7.7M11.3 11.3l.7.7M3 12l.7-.7M11.3 3.7l.7-.7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
+                : <svg width="16" height="16" viewBox="0 0 15 15" fill="none"><path d="M12 8.5A5 5 0 0 1 6.5 3c0-.6.1-1.2.3-1.7A5.5 5.5 0 1 0 13.7 8.2c-.5.2-1.1.3-1.7.3z" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>}
             </button>
-          ))}
+            <button className="burger" onClick={() => setMenuOpen(!menuOpen)} aria-label="Menu" aria-expanded={menuOpen}>
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                <path d={menuOpen ? 'M4 4l10 10M14 4L4 14' : 'M2 5h14M2 9h14M2 13h14'} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+              </svg>
+            </button>
+          </div>
         </div>
 
-        <div className="sb-foot">
-          <button
-            className="sb-toggle"
-            onClick={() => setColorScheme(isDark ? 'light' : 'dark')}
-          >
-            {isDark
-              ? <svg width="15" height="15" viewBox="0 0 15 15" fill="none"><circle cx="7.5" cy="7.5" r="3" stroke="currentColor" strokeWidth="1.4"/><path d="M7.5 1v1M7.5 13v1M1 7.5h1M13 7.5h1M3 3l.7.7M11.3 11.3l.7.7M3 12l.7-.7M11.3 3.7l.7-.7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
-              : <svg width="15" height="15" viewBox="0 0 15 15" fill="none"><path d="M12 8.5A5 5 0 0 1 6.5 3c0-.6.1-1.2.3-1.7A5.5 5.5 0 1 0 13.7 8.2c-.5.2-1.1.3-1.7.3z" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"/></svg>
-            }
-            {isDark ? 'Light mode' : 'Dark mode'}
-          </button>
-        </div>
-      </aside>
+      </header>
 
       <div className="main-wrap">
-        <div className="topbar">
-          <button className="burger" onClick={() => setSideOpen(!sideOpen)} aria-label="Menu">
-            <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-              <path d="M2 5h14M2 9h14M2 13h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-            </svg>
-          </button>
-          <Search />
-        </div>
-
         <div className="content-area">
           <Outlet />
           <Footer />

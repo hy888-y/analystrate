@@ -21,6 +21,8 @@ def copy_all(source_engine, target_url: str, chunk: int = 5000) -> dict:
     target = create_engine(_normalise(target_url))
     meta = db.metadata
     meta.create_all(target)
+    from app.extensions import ensure_price_ohlc
+    ensure_price_ohlc(target)
     tables = meta.sorted_tables
     counts = {}
     with target.begin() as tc:

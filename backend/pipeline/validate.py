@@ -20,9 +20,10 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from app.config import MIN_HISTORY_FOR_MODELS, RISK_LEVELS, SHRINK_K, THIN_SAMPLE, VALIDATION_SPLIT, WEIGHTS
+from app.config import (MIN_HISTORY_FOR_MODELS, RISK_LEVELS, SHRINK_K, THIN_SAMPLE, VALIDATION_SPLIT, WEIGHTS,
+                        WEIGHTS_V1)
 
-FEATURES = list(WEIGHTS)        # success, tp_accuracy, experience, sector, consensus
+FEATURES = list(WEIGHTS)        # success, tp_accuracy, experience, sector, consensus, call_type
 
 
 def _r(x, n=4):
@@ -51,6 +52,14 @@ def model_comparison(ev, train, test):
     rows = [{"model": "Weighted factor score (chosen)", "key": "weighted", "trained": False,
              "auc": _r(roc_auc_score(yte, s_te)), "accuracy": _r(accuracy_score(yte, (s_te >= best_cut).astype(int))),
              "brier": None, "explainable": "Exact: every point on screen", "cutoff": _r(best_cut, 1)}]
+    # the first version of the score (5 factors, hand-set weights) on the same test calls, for comparison
+    v1 = sum(w * X[f] for f, w in WEIGHTS_V1.items())
+    v1_tr, v1_te = v1[train], v1[test]
+    c1 = np.unique(np.round(v1_tr, 1))
+    cut1 = max(c1, key=lambda c: accuracy_score(ytr, (v1_tr >= c).astype(int))) if len(c1) else 50
+    rows.append({"model": "Weighted score v1 (5 factors, hand-set weights)", "key": "weighted_v1", "trained": False,
+                 "auc": _r(roc_auc_score(yte, v1_te)), "accuracy": _r(accuracy_score(yte, (v1_te >= cut1).astype(int))),
+                 "brier": None, "explainable": "Exact: every point on screen", "cutoff": _r(cut1, 1)})
 
     models = {
         "logit": ("Logistic regression", LogisticRegression(max_iter=1000), True, "Global coefficients"),
@@ -76,7 +85,7 @@ def model_comparison(ev, train, test):
     weights_vs_coef = [{"factor": f, "weight": WEIGHTS[f], "coefficient": _r(coef[f]),
                         "coef_share": _r(abs(coef[f]) / tot), "rf_importance": _r(rf_imp[f]),
                         "same_direction": bool(coef[f] > 0)} for f in FEATURES]
-    best = max(rows, key=lambda r: r["auc"] or 0)
+    best = max((r for r in rows if r["key"] != "weighted_v1"), key=lambda r: r["auc"] or 0)
     chosen = rows[0]
     return rows, weights_vs_coef, fitted, sc, {"best_auc_model": best["model"],
                                               "auc_gap_vs_best": _r((best["auc"] or 0) - (chosen["auc"] or 0))}
@@ -264,7 +273,10 @@ def run_validation(df: pd.DataFrame, split_date: str = VALIDATION_SPLIT) -> dict
     if len(ev) < 200 or ev["hit"].nunique() < 2:
         return {"status": "skipped", "reason": f"only {len(ev)} evaluated calls"}
     when = pd.to_datetime(ev["report_date"])
-    train, test = when < pd.Timestamp(split_date), when >= pd.Timestamp(split_date)
+    split_ts = pd.Timestamp(split_date)
+    # train only on calls whose 12-month outcome was already known on the split date (no future labels)
+    train = (when < split_ts) & (pd.to_datetime(ev["eval_end_date"]) < split_ts)
+    test = when >= split_ts
     y = ev["hit"]
     if train.sum() < 100 or test.sum() < 50 or y[train].nunique() < 2 or y[test].nunique() < 2:
         return {"status": "skipped", "reason": "not enough calls on each side of the split date"}
@@ -295,6 +307,7 @@ def run_validation(df: pd.DataFrame, split_date: str = VALIDATION_SPLIT) -> dict
         "standardised_coefficients": {r["factor"]: r["coefficient"] for r in wvc},
         "model_comparison": comp,
         "comparison_summary": summary,
+        "v1_auc": next(r["auc"] for r in comp if r["key"] == "weighted_v1"),
         "weights_vs_coef": wvc,
         "confidence_test": conf,
         "bias_test": bias_test(df, ev, test, split_date),
