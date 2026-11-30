@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useApi, type Rating, type StockDetail } from '../api';
 import { CallsTable } from '../components/CallsTable';
-import { PriceChart, type Range } from '../components/PriceChart';
-import { ErrorBox, GRADE_HEX, Loading, Pill, Who } from '../components/ui';
+import { PriceChart, TargetsStrip, openTargets, type Bar, type Range } from '../components/PriceChart';
+import { ErrorBox, Loading, Pill, Who } from '../components/ui';
 import { day, pct } from '../format';
 
 type Tab = 'ALL' | Rating | 'OPEN';
@@ -11,10 +11,12 @@ type Tab = 'ALL' | Rating | 'OPEN';
 export function StockPage() {
   const { code } = useParams();
   const s = useApi<StockDetail>(`/stocks/${code}`);
-  const px = useApi<{ time: string; value: number }[]>(`/stocks/${code}/prices`);
-  const [range, setRange] = useState<Range>('3Y');
+  const px = useApi<Bar[]>(`/stocks/${code}/prices`);
+  const [range, setRange] = useState<Range>('6M');
   const [tab, setTab] = useState<Tab>('ALL');
+  const [picked, setPicked] = useState<number[]>([]);
   const recs = s.data?.recommendations ?? [];
+  const pickedTargets = useMemo(() => openTargets(recs).filter((c) => picked.includes(c.analyst_id)), [recs, picked]);
   const shown = useMemo(
     () => (tab === 'ALL' ? recs : tab === 'OPEN' ? recs.filter((r) => r.status === 'in_window') : recs.filter((r) => r.rating === tab)),
     [recs, tab]
@@ -46,10 +48,13 @@ export function StockPage() {
           </div>
         </div>
         <div className="legend">
-          {(['A', 'B', 'C', 'D'] as const).map((g) => <span key={g}><i style={{ background: GRADE_HEX[g] }} />Grade {g}</span>)}
-          <span>▲ BUY ▼ SELL ● HOLD · dashed line = open target · hover a pin for details</span>
+          <span><i style={{ background: '#089981' }} />▲ BUY</span>
+          <span><i style={{ background: '#787B86' }} />● HOLD</span>
+          <span><i style={{ background: '#F23645' }} />▼ SELL</span>
+          <span>one marker per day of analyst calls · hover for details · pick an analyst below to see their target</span>
         </div>
-        {px.data ? <PriceChart prices={px.data} calls={recs} range={range} /> : <Loading />}
+        {px.data ? <PriceChart prices={px.data} calls={recs} range={range} targets={pickedTargets} focusIds={picked} /> : <Loading />}
+        {px.data && <TargetsStrip calls={recs} price={px.data.length ? px.data[px.data.length - 1].value : null} selected={picked} onToggle={(id) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id])} onClear={() => setPicked([])} />}
         <div className="tabs" style={{ borderTop: '1px solid var(--line)' }}>
           {([['ALL', '▦ TOTAL CALLS', d.counts.total], ['BUY', '▲ BUY', d.counts.BUY], ['HOLD', '● HOLD', d.counts.HOLD], ['SELL', '▼ SELL', d.counts.SELL], ['OPEN', '⏳ OPEN', d.counts.open]] as [Tab, string, number][]).map(([k, l, n]) => (
             <button key={k} className={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>

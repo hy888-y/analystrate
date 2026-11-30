@@ -35,19 +35,26 @@ PRICE_MATCH_DAYS = 7        # nearest trading day must be within 7 calendar days
 # ---------- Explainable Confidence Score (IR 2.2.4 / 2.2.5) ----------
 # Transparent weighted-factor model. Weights sum to 1.0.
 # Part 2 evaluation compares these against logistic-regression coefficients (pipeline/validate.py).
+# Weights were tuned (grid search, step 0.1, best AUC) on the WEIGHT_TUNING window only, then frozen and
+# tested on calls made after VALIDATION_SPLIT, which the tuning never saw.
 WEIGHTS = {
-    "success": 0.30,      # historical success rate (shrunk toward market mean)
-    "tp_accuracy": 0.25,  # target price accuracy
-    "experience": 0.15,   # depth of evaluated track record
-    "sector": 0.15,       # success inside the analyst's main sector
-    "consensus": 0.15,    # agreement with peers on the same stock
+    "success": 0.10,      # historical success rate (shrunk toward market mean)
+    "tp_accuracy": 0.20,  # target price accuracy
+    "experience": 0.10,   # depth of evaluated track record
+    "sector": 0.10,       # success inside the analyst's main sector
+    "consensus": 0.10,    # agreement with peers on the same stock
+    "call_type": 0.40,    # how often this kind of call (BUY/HOLD/SELL in this sector) played out before
 }
+# Earlier hand-set weights, kept for the report's before/after comparison (5 factors, no call_type).
+WEIGHTS_V1 = {"success": 0.30, "tp_accuracy": 0.25, "experience": 0.15, "sector": 0.15, "consensus": 0.15}
+WEIGHT_TUNING = ("2024-10-01", "2025-04-01")   # report dates used to tune the weights
 FACTOR_LABELS = {
     "success": ("Historical success rate", "Share of evaluated calls that played out as stated"),
     "tp_accuracy": ("Target price accuracy", "How close targets landed to the 12-month price"),
     "experience": ("Experience depth", "Number of evaluated calls (log-scaled)"),
     "sector": ("Sector consistency", "Hit rate inside the analyst's main sector"),
     "consensus": ("Consensus consistency", "Agreement with other analysts on the same stock"),
+    "call_type": ("Call-type track record", "How often BUY / HOLD / SELL calls in this sector played out before"),
 }
 SHRINK_K = 20               # Bayesian shrinkage: a thin record is pulled toward the market hit rate
 THIN_SAMPLE = 30            # fewer evaluated calls than this -> "thin sample" tag
@@ -68,9 +75,9 @@ MIN_STOCK_TRACK = 3         # need >=3 earlier evaluated calls on the stock to u
 
 # ---------- CRISP-DM Evaluation (IR 3.2.1 Process 5, 2.2.5) ----------
 # Time-based split: models and grades are built only from information before this date and tested on
-# calls made after it. The dataset is mostly 2023-2026, so the first calls with any resolved history
-# appear in 2024; the split sits where both sides have enough evaluated calls with history.
-VALIDATION_SPLIT = "2024-10-01"
+# calls made after it. Calls before WEIGHT_TUNING[1] were used to tune the score weights, so the test
+# starts there: every reported test number is on calls the weights never saw.
+VALIDATION_SPLIT = "2025-04-01"
 # The model comparison uses calls whose analyst already had at least this many scored calls on the
 # call date; before that every factor is only the market default and carries no information.
 MIN_HISTORY_FOR_MODELS = 1

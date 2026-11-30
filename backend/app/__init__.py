@@ -30,6 +30,8 @@ def create_app(config_overrides: dict | None = None) -> Flask:
     with app.app_context():
         from . import models  # noqa: F401
         db.create_all()
+        from .extensions import ensure_price_ohlc
+        ensure_price_ohlc(db.engine)
 
     register_frontend(app)
     register_cli(app)
@@ -67,6 +69,14 @@ def register_cli(app: Flask) -> None:
         """Download .KL daily prices + sectors from Yahoo Finance."""
         from pipeline.prices import fetch_all
         click.echo(fetch_all(app.config["PRICE_CACHE_DIR"], refresh=refresh))
+
+    @app.cli.command("fetch-ohlc")
+    @click.option("--refresh", is_flag=True, help="Ignore the OHLC CSV cache and download again.")
+    def fetch_ohlc(refresh):
+        """Add daily open/high/low (for candlestick charts) to the prices already stored.
+        Close prices and every score stay exactly as they are."""
+        from pipeline.prices import fetch_ohlc_all
+        click.echo(fetch_ohlc_all(app.config["PRICE_CACHE_DIR"], refresh=refresh))
 
     def _compute():
         from pipeline.compute import run_all

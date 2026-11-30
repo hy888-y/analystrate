@@ -50,6 +50,11 @@ class Price(db.Model):
     stock_id: Mapped[int] = mapped_column(ForeignKey("stock.id"), primary_key=True)
     date: Mapped[date] = mapped_column(Date, primary_key=True)
     close: Mapped[float] = mapped_column(Float)
+    # Daily open / high / low, only for drawing candlesticks on the stock page.
+    # Every calculation (outcomes, volatility, scores) uses `close` alone.
+    open_px: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    high_px: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    low_px: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
 
 class Recommendation(db.Model):
