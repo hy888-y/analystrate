@@ -206,8 +206,9 @@ def explain_call(cf: dict | None) -> list[dict]:
         "call_type": (f"{ev.get('type_hits', 0)} of {ev.get('type_calls', 0)} earlier {ev.get('rating', '')} calls "
                       f"in {ev['sector']} had played out by this date"),
     }
+    # skip factors missing from older stored data (e.g. calls scored before call_type existed)
     return [{"key": k, "label": FACTOR_LABELS[k][0], "value": v[k], "weight": w,
-             "points": round(v[k] * w, 2), "evidence": why[k]} for k, w in WEIGHTS.items()]
+             "points": round(v[k] * w, 2), "evidence": why[k]} for k, w in WEIGHTS.items() if k in v]
 
 
 def breakdowns(df: pd.DataFrame, sector_of: dict[int, str | None]) -> dict[int, dict]:
